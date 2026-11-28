@@ -101,7 +101,10 @@ sum(is.na(mort_ts$cases))
 
 ggplot(data = mort_ts) +
   geom_line(mapping = aes(x = date_index, y = cases)) +
-  scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "1 year") +
+scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   labs(x = "Year-week", y = "Number of deaths", title = "Weekly number of deaths, Spain, 2010–2019") +
   tsa_theme
 ```
@@ -110,7 +113,10 @@ ggplot(data = mort_ts) +
 ## Adjusting y-axis scale
 ggplot(data = mort_ts) +
   geom_line(mapping = aes(x = date_index, y = cases)) +
-  scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "1 year") +
+  scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   scale_y_continuous(limits = c(0, NA)) +
   labs(x = "Year-week", y = "Number of deaths", title = "Weekly number of deaths, Spain, 2010–2019") +
   tsa_theme
@@ -127,7 +133,10 @@ colors <- c("cases_m"="green", "cases_f"="black")
 ggplot(data = mort_ts, aes(x = date_index)) +
   geom_line(mapping = aes(y = cases_m, colour = "cases_m"), lwd=1) +
   geom_line(mapping = aes(y = cases_f, colour = "cases_f"), lwd=1) + 
-  scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "1 year") +
+  scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   scale_y_continuous(limits = c(0, NA)) +
   labs(x = "Year-week", y = "Number of deaths", title = "Weekly number of deaths by sex, Spain, 2010–2019", 
          colour = "Legend") +
@@ -218,8 +227,10 @@ ggplot(data = mort_ts_ma, mapping = aes(x = date_index)) +
   geom_line(mapping = aes(y = MA5a, colour = "MA5a")) +
   geom_line(mapping = aes(y = MA5b, colour = "MA5b")) +
   geom_line(mapping = aes(y = MA5c, colour = "MA5c")) +
-  scale_x_yearweek(date_labels = "%Y-%W", 
-                   date_breaks = "1 year") +
+  scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   scale_y_continuous(limits = c(0, NA)) +
   labs(x = "Year-week", 
        y = "Number of deaths", 
@@ -295,8 +306,10 @@ ggplot(data = mort_ts_ma2, mapping = aes(x = date_index)) +
   geom_line(mapping = aes(y = MA25, colour = "MA25"), linewidth=1.2) +
   geom_line(mapping = aes(y = MA51, colour = "MA51"), linewidth=1.2) +
   geom_line(mapping = aes(y = MA103, colour = "MA103"), linewidth=1.2) +
-  scale_x_yearweek(date_labels = "%Y-%W", 
-                   date_breaks = "1 year") +
+  scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   scale_y_continuous(limits = c(0, NA)) +
   labs(x = "Year-Week", 
        y = "Number of deaths", 
@@ -314,8 +327,10 @@ The `geom_smooth` function can be used to fit a smooth curve using the LOESS met
 ggplot(mort_ts, mapping = aes(x = date_index, y = cases)) +
   geom_point(alpha = 0.5) +
   geom_smooth(method = "loess", span = 0.75, se = TRUE) +
-  scale_x_yearweek(date_labels = "%Y-%W", 
-                   date_breaks = "1 year") +
+ scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   scale_y_continuous(limits = c(0, NA)) +
   labs(x = "Year-week", 
        y = "Number of deaths", 
@@ -329,7 +344,10 @@ We can change the degree of smoothing by adding a `span` option. The `span` cont
 ggplot(data = mort_ts, mapping = aes(x = date_index, y = cases)) +
   geom_point(alpha = 0.5) +
   geom_smooth(method = "loess", span = 0.1, se = TRUE) +
-  scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "1 year") +
+  scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   scale_y_continuous(limits = c(0, NA)) +
   labs(x = "Year-week",
      y = "Number of deaths",
@@ -343,7 +361,10 @@ In `ggplot()`, we can also use `stat_smooth`, to obtain the LOESS smoothing curv
 ggplot(data = mort_ts, mapping = aes(x = date_index, y = cases)) +
   geom_point(alpha = 0.5) +
   stat_smooth(method = "loess",  span = 0.1, se = TRUE) +
-  scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "1 year") +
+  scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   scale_y_continuous(limits = c(0, NA)) +
   labs(x = "Year-week", y = "Number of deaths", 
     title = "Weekly deaths and LOESS smoothing (span = 0.1), Spain, 2010–2019") +
@@ -397,7 +418,7 @@ where:
 
 You can use the `names()` function to see the various components of the output of the `glm()` function, as above. As mentioned in the previous session, the `str()` function is also often useful for looking at the "structure" of the output of an R function. Summary provides a quick function for checking the results.
 
-Variables in R models are specified using notation along the lines of `response_variable ~ explanatory_variable_1 + explanatory_variable_2` etc. Check the material from the MVA module. 
+Variables in R models are specified using notation along the lines of `response_variable ~ explanatory_variable_1 + explanatory_variable_2` etc. Check the material from the MVA module.
 
 The `summary()` function provides the estimated regression coefficients, standard errors and p-values. The coefficient of `index` represents the trend on the log scale.
 
@@ -412,7 +433,10 @@ ggplot(data = mort_ts, mapping = aes(x = date_index)) +
   geom_point(mapping = aes(y = cases, colour="observed"), alpha = 0.5) +
   geom_line(mapping = aes(y = fitted(mort_poissontrend), colour = "fitted"), linewidth=1.1) +
   scale_y_continuous(limits = c(0, NA)) +
-  scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "1 year") +
+  scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   labs(x = "Year-week", y = "Number of deaths", title = "Observed weekly deaths and fitted Poisson trend, Spain, 2010–2019") +
   scale_color_manual(values = colors, name="") +
   tsa_theme
@@ -436,7 +460,7 @@ count_ratio <- exp(cbind(
 
 Subtracting 1 from the count ratio and multiplying by 100 gives the estimated percentage change per week.
 
-The results above indicate that the expected number of deaths increases by 0,019% per week, with a 95% confidence interval of \[0,018%; 0,020%\].
+The results above indicate that the expected number of deaths increases by 0.019% per week, with a 95% confidence interval of \[0.018%; 0.020%\].
 
 Another way to obtain the count ratio and its 95% confidence interval is to use the `tbl_regression()` function from the `gtsummary` package.
 
@@ -460,7 +484,7 @@ How could you take the changing population size of Spain into account in your an
 
 ## Help for Task 4 {#solution .unnumbered}
 
-To take the population into account, we need to include the logarithm of population in the model. This is done by adding a term called `offset()`. The coefficient of the offset is fixed at 1.This allows us to account for changes in population size and interpret the trend in terms of mortality rates.
+To take the population into account, we need to include the logarithm of population in the model. This is done by adding a term called `offset()`. The coefficient of the offset is fixed at 1. This allows us to account for changes in population size and interpret the trend in terms of mortality rates.
 
 ```{r, task-opt-regression-pois}
 mort_poissontrend_pop <- glm(cases ~  index + offset(log(pop)),
@@ -483,7 +507,7 @@ IRR_trend_pop <- exp(cbind(
 
 Another way to obtain the mortality rate ratio and its 95% confidence interval is to use the `tbl_regression()` function from the `gtsummary` package.
 
-```{r, task-regression-pois-pop-IRR}   
+```{r, task-regression-pois-pop-IRR}
 mort_poissontrend_pop %>%
   gtsummary::tbl_regression(
     exponentiate = TRUE,
@@ -500,8 +524,10 @@ ggplot(data = mort_ts, mapping = aes(x = date_index)) +
   geom_point(mapping = aes(y = cases/pop), alpha = 0.5) +
   geom_line(mapping = aes(y = fitted(mort_poissontrend_pop)/pop), colour = "blue", lwd=1.1) +
   scale_y_continuous(limits = c(0, NA)) +
-  scale_x_yearweek(date_labels = "%Y-%W", 
-                   date_breaks = "1 year") +
+  scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   labs(
     x = "Year-week", y = "Mortality rate",
     title = "Observed weekly mortality rates and fitted trend, Spain, 2010–2019"
@@ -512,7 +538,7 @@ ggplot(data = mort_ts, mapping = aes(x = date_index)) +
 
 Compare the estimated trends in the models with and without the population offset. Does accounting for changes in population size affect your interpretation of the trend?
 
-For communication, it might be better to present the results in terms ofmortality rates per 100,000 inhabitants. To do this, we multiply both the observed and fitted mortality rates by 100 000.
+For communication, it might be better to present the results in terms of mortality rates per 100,000 inhabitants. To do this, we multiply both the observed and fitted mortality rates by 100 000.
 
 ```{r, task-opt-3-regression-pois-mortrate-plot-tidy}
 
@@ -526,8 +552,10 @@ ggplot(data = mort_ts, mapping = aes(x = date_index)) +
   geom_point(mapping = aes(y = mortality_rate), alpha = 0.5) +
   geom_line(mapping = aes(y = fitted(mort_poissontrend_pop)/pop*100000), colour = "blue", lwd=1.1) +
   scale_y_continuous(limits = c(0, NA)) +
-  scale_x_yearweek(date_labels = "%Y-%W", 
-                   date_breaks = "1 year") +
+  scale_x_yearweek(
+    breaks = tsibble::yearweek(paste0(2010:2019, " W01")),
+    labels = paste0(2010:2019, "-01")
+) +
   labs(
     x = "Year-week", y = "Mortality rate per 100 000 inhabitants",
     title = "Observed weekly mortality rates and fitted trend per 100 000 inhabitants, Spain, 2010–2019"
@@ -544,7 +572,7 @@ Carry out the same analysis for men and women. Do you see differences between th
 
 ## Save
 
-Save mortagg to be used in the next practical.
+Save the prepared data to be used in the next practical.
 
 ```{r, task-save}
 # Save the mortagg and mort_ts objects.
