@@ -20,6 +20,7 @@ book:
         - "scripts/practical-forecasting.qmd"
         - "scripts/practical-2ts.qmd"
         - "scripts/practical-intervention.qmd"
+        - "scripts/practical-ar1.qmd"
 
 format:
   html:
