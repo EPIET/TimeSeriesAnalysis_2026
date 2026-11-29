@@ -1,0 +1,702 @@
+# Practical Session: Accounting for temporal autocorrelation {.unnumbered}
+
+## Session inject {.unnumbered}
+
+The session on residuals and autocorrelation left and open question on situations where lagged variables are not enough for controlling temporal autocorrelation. Now you are familiar with TSA after learning to forecast, to compare two time series and to evaluate interventions, so this session will introduce you to random effect approaches to overcome the issue of residual autocorrelation, a common finding when modelling time series.
+
+For teaching, we simulated five years of weekly case count data of a seasonal disease which is monitored throughout the year. Between the third and fourth season (week 138, corresponding to a between-seasons time), a preventive intervention was introduced to reduce cases. Your team is tasked with assessing whether the intervention had the desired effect, and to quantify it.
+
+### Expected learning outcomes {.unnumbered}
+
+By the end of this session, participants should be able to:
+
+- Identify persistent residual autocorrelation after fitting conventional regression models.
+- Fit a regression model with an AR(1) structure using `glmmTMB`.
+- Assess model convergence, relative fit and changes in residual autocorrelation.
+- Interpret the impact of accounting for temporal dependence on intervention estimates and their uncertainty.
+
+### Preparation {.unnumbered}
+
+```{r}
+#| label: ar1-setup
+#| message: false
+#| warning: false
+## Load required packages
+library(pacman)
+pacman::p_load(
+  rio, 
+  here, 
+  TSA, 
+  glmmTMB, 
+  performance,
+  broom.mixed,
+  tidyverse
+)
+
+# Graphical theme used throughout the course
+tsa_theme <- theme_bw() +
+  theme(
+    plot.title = element_text(face = "bold", size = 12),
+    legend.background = element_rect(fill = "white", colour = "white"),
+    legend.position = "bottom",
+    panel.grid.minor = element_blank()
+  )
+```
+
+## Task 1 – Explore the surveillance data
+
+Import the dataset `simulated_ar1.rds` and inspect its structure. We will use only the observed counts, the week index and the intervention indicator. `post` is 0 before the intervention and 1 from its introduction onwards.
+
+```{r}
+#| label: ar1-import
+d <- readRDS(here("data", "simulated_ar1.rds")) 
+
+view(d)
+intervention_week <- min(d$week[d$post == 1])
+```
+
+Visualize the raw time series:
+
+```{r}
+#| label: ar1-observed
+ggplot(d, aes(week, cases)) +
+  geom_point(alpha = 0.4) +
+  geom_line(alpha = 0.5) +
+  geom_vline(xintercept = intervention_week, linetype = 2) +
+  scale_x_continuous(breaks = seq(0, 260, 52)) +
+  scale_y_continuous(limits = c(0, NA)) +
+  labs(x = "Week", y = "Weekly case counts",
+       title = "National surveillance data") +
+  tsa_theme
+```
+
+*Describe the trend and recurring patterns. Can you assess the intervention from this plot alone?*
+
+### Explore periodicity
+
+As in the periodicity practical, we first decompose the temporal series to observe its main components:
+
+```{r}
+#| label: ar1-decompose
+cases_ts <- ts(d$cases, frequency = 52)
+plot(decompose(cases_ts))
+```
+
+And then, calculate the periodogram to asses periodicity:
+
+```{r}
+#| label: ar1-periodogram
+cases_period <- TSA::periodogram(d$cases, plot = F)
+
+periods <- tibble(
+  freq = cases_period$freq,
+  spec = cases_period$spec
+) %>%
+  filter(freq > 0) %>%
+  mutate(period = 1 / freq) %>%
+  arrange(desc(spec))
+
+ggplot(periods, aes(period, 2 * spec)) +
+  geom_line() +
+  coord_cartesian(xlim = c(0, 160)) +
+  scale_x_continuous(breaks = seq(0, 156, 13)) +
+  labs(x = "Period (weeks)", y = "Spectral density",
+       title = "Periodogram of weekly notifications") +
+  tsa_theme
+```
+
+*Which periodicity would you include in your regression model?*
+
+::: {.callout-tip collapse="true" title="Discuss your findings"}
+The time series shows a clear seasonal pattern, with recurrent peaks approximately every 52 weeks. Both the decomposition and the periodogram support the inclusion of an annual seasonal component in our regression model.
+
+There also appears to be a reduction in the number of cases over time, particularly after the introduction of the intervention. However, it is difficult to distinguish an underlying decreasing trend from a reduction associated with the intervention by visual inspection alone.
+
+Notice also the considerable variability between seasons and between consecutive weeks. Even before the intervention, some seasonal peaks are substantially higher than others.
+
+These observations illustrate why we need a regression model: several temporal processes may be operating simultaneously, and we want to disentangle their contributions to the observed number of cases. As a starting point, we will include a linear temporal trend, an annual seasonal component and an indicator for the intervention.
+:::
+
+## Task 2 – Revisit our regression models
+
+Throughout this practical we introduce the use of `glmmTMB()` for the models, rather than `glm()` or `glm.nb()`. The familiar formula and family arguments work in much the same way, and can replace several functions or libraries in a single call. It also supports multilevel specifications and more advanced formulations. It's a library worth keeping an eye on. Later, we will use an additional feature of this package to model temporal dependence.
+
+Let's explore our time series, step by step:
+
+### Account for trend, seasonality and intervention
+
+```{r}
+#| label: ar1-prepare
+# First, create the sine and cosine variables for the trend model, and a lag we will use later
+d <- d %>%
+  mutate(
+    sin52 = sin(2 * pi * week / 52),
+    cos52 = cos(2 * pi * week / 52),
+    lag_cases = dplyr::lag(cases)
+  )
+
+# Basic Poisson model using glmmTMB with time, trend and seasonality
+m_pois <- glmmTMB(
+  cases ~ week + sin52 + cos52 + post,
+  family = poisson,
+  data = d
+)
+```
+
+::: {.panel-tabset collapse="true"}
+## Model summary
+
+```{r}
+#| echo: false
+summary(m_pois)
+```
+
+## Fitted Values
+
+```{r}
+#| echo: false
+ggplot(d, aes(week)) +
+  geom_point(aes(y = cases, colour = "Observed"), alpha = 0.4) +
+  geom_line(aes(y = fitted(m_pois), colour = "Fitted"), linewidth = 1.5) +
+  geom_vline(xintercept = intervention_week, linetype = 2) +
+  scale_colour_manual(values = c(Observed = "black", Fitted = "green"), name = "") +
+  scale_x_continuous(breaks = seq(0, 260, 52)) +
+  scale_y_continuous(limits = c(0, NA)) +
+  labs(x = "Week", y = "Weekly case counts", title = "Poisson model") +
+  tsa_theme
+
+```
+:::
+
+### Poisson model = Check for overdispersion
+
+With [any]{.underline} Poisson model you build, always remember to check for overdispersion before validating the model. To do so, you can use the Pearson dispersion ratio as an exploratory diagnostic, and a formal statistical test designed for many model specifications
+
+```{r}
+#| label: ar1-dispersion-residuals
+# Values substantially above 1 suggest overdispersion
+sum(residuals(m_pois, type = "pearson")^2) / df.residual(m_pois)
+```
+
+```{r}
+#| label: ar1-dispersion-test
+# Library "performance" packs useful test for models
+performance::check_overdispersion(m_pois)
+```
+
+*Is the variability compatible with the fitted Poisson model? What alternative distribution have we used previously?*
+
+### Control overdispersion with a NB
+
+```{r}
+#| label: ar1-nb
+# glmmTMB incorporates many model families you can call directly
+m_nb <- glmmTMB(
+  cases ~ week + sin52 + cos52 + post,
+  family = nbinom2,       # eqivalent to moving from glm() to glm.nb()
+  data = d
+)
+```
+
+::: {.panel-tabset collapse="true"}
+## Model summary
+
+```{r}
+#| echo: false
+summary(m_nb)
+```
+
+## Fitted values
+
+```{r}
+#| echo: false
+ggplot(d, aes(week)) +
+  geom_point(aes(y = cases, colour = "Observed"), alpha = 0.4) +
+  geom_line(aes(y = fitted(m_nb), colour = "Fitted"), linewidth = 1.5) +
+  geom_vline(xintercept = intervention_week, linetype = 2) +
+  scale_colour_manual(values = c(Observed = "black", Fitted = "orange"), name = "") +
+  scale_x_continuous(breaks = seq(0, 260, 52)) +
+  scale_y_continuous(limits = c(0, NA)) +
+  labs(x = "Week", y = "Weekly case counts", title = "NB model") +
+  tsa_theme
+
+```
+
+## VS Poisson model
+
+We can compare both model's AIC values to asses fitness. The negbin model clearly improves and better adjust our data:
+
+```{r}
+# Compare AIC 
+AIC(m_pois, m_nb)
+```
+
+## Overdispersion test
+
+We can double-check whether overdispersion was successfully adressed:
+
+```{r}
+performance::check_overdispersion(m_nb)
+```
+:::
+
+### Temporal autocorrelation
+
+The negative binomial model appears to accommodate the extra variability observed in our data. By changing the distribution family we addressed overdispersion, but that is not the same that capturing its temporal structure.
+
+As we learned in the session on residuals and autocorrelation, observations in a time series may remain dependent even after accounting for trend, seasonality and other explanatory variables. Let´s examine the autocorrelation function (ACF) of the residuals from both models.
+
+```{r}
+#| label: ar1-nb-acf
+#| fig-width: 9
+#| fig-height: 4
+par(mfrow = c(1, 2))
+acf(residuals(m_pois, type = "pearson"), lag.max = 20,
+    main = "Poisson")
+acf(residuals(m_nb, type = "pearson"), lag.max = 20,
+    main = "Negative binomial")
+par(mfrow = c(1, 1))
+```
+
+*Has changing the distribution resolved the temporal pattern in the residuals?*
+
+### Include the number of cases in the previous week
+
+One approach to addressing temporal autocorrelation, which you have already used during this course, is to include previous observations as explanatory variables, allowing the expected number of cases in the current week to depend on recent observations, in addition to trend, seasonality and the intervention.
+
+Remember that creating a lagged variable introduces missing values at the beginning of the series. In this example, the first observation will be excluded from the model because its previous weekly count is unavailable
+
+```{r}
+#| label: ar1-lag
+m_lag <- glmmTMB(
+  cases ~ week + sin52 + cos52 + post + lag_cases,
+  family = nbinom2,
+  data = d
+)
+```
+
+::: panel-tabset
+## Model summary
+
+```{r}
+summary(m_lag)
+```
+
+## VS No-lag NB
+
+When comparing these two models using AIC, R returns a warning. Can you explain why? Remember that the lagged model excludes the first observation. We should therefore avoid directly comparing their AIC values. Instead, let us examine whether the lagged model has reduced residual autocorrelation
+
+```{r}
+AIC(m_nb, m_lag)
+```
+:::
+
+Did we solve the observed autocorrelation?
+
+```{r}
+acf(residuals(m_lag, type = "pearson"), lag.max = 20,
+    main = "NB + lag")
+```
+
+::: {.callout-tip collapse="true"}
+## Summarize findings so far
+
+1.  The initial Poisson model accounts for trend, seasonality and the intervention, but the observed variability is considerably greater than expected under the fitted model. Moving to a negative binomial improves model fit and accommodates this extra variability. However, the ACF shows that residuals remain strongly autocorrelated. Overdispersion is different from temporal dependence.
+
+2.  Including the number of cases reported in the previous weeks reduces residual autocorrelation, yet the ACF still shows a persistent patter of positive autocorrelation across several lags. We could include additional lags, or we could explicitly model an underlying temporal process to capture these unexplained fluctuations that are related over time.
+:::
+
+::: {.callout-caution collapse="true"}
+## Additional considerations when including lagged observations
+
+Although including lagged observations is a useful approach to addressing temporal autocorrelation, there are some additional considerations:
+
+1.  **Model specification.** By including previous case counts as explanatory variables, we are not simply accounting for temporal dependence. We are changing the way in which we model the expected number of cases, making it explicitly dependent on previous observations.
+
+2.  **Interpretation of coefficients.** The estimated associations are now conditional on the number of cases reported in the previous week. This is particularly relevant when evaluating an intervention, since previous case counts may themselves have been affected by that intervention. Consequently, the intervention coefficient may no longer represent the same effect as in a model without lagged counts.
+
+3.  **Model comparison.** Including lagged observations reduces the number of observations available for model fitting. Remember that likelihood-based measures such as AIC should only be compared between models fitted to the same observations. Furthermore, differences in model specification and coefficient interpretation make the direct comparison of epidemiological estimates less straightforward.
+
+These considerations do not make lagged models inappropriate, but they highlight the importance of choosing an approach to temporal dependence that is consistent with our epidemiological question.
+:::
+
+## Task 3 – Model temporal dependence directly
+
+Even after accounting for trend, seasonality and the intervention, there may be other processes influencing the number of reported cases that are not explicitly represented in our model, e.g., change in transmission conditions, population behavior, environmental factors or public health action
+
+An autorregressive structure like AR(1) allows these unexplained temporal fluctuations to be correlated. With positive autocorrelation, a week with higher-than-expected counts tends to be followed by weeks with higher-than-expected counts, with this relationship gradually weakening as weeks become further apart.
+
+Instead of identifying and measuring every possible source of temporal variation, we introduce a statistical structure that represents their remaining temporal dependence.
+
+### Prepare the time and series variables
+
+To use `glmmTMB` random effects structures, we need to adapt our data: (1) creating a new time index in the form of an ordered factor, and (2) defining a grouping variable, in our case with a single level as we only have one aggregated series in our data.
+
+```{r}
+#| label: ar1-index
+d <- d %>%
+  mutate(
+    week_f = factor(week, levels = seq_len(nrow(d))),
+    series = factor("National")
+  )
+```
+
+`week` remains numeric for the trend. `week_f` identifies a cronology for the AR(1) structure; explicit levels preserve their chronological order. `series` identifies which observations belong to the same time series. Here all observations belong to one national series, and `glmmTMB` will demand a grouping for the temporal effect.
+
+### Fit the AR(1) model
+
+Start from the negative binomial model, without the lagged response, and add `ar1(week_f + 0 | series)`.
+
+```{r}
+#| label: ar1-nb-fit
+#| message: false
+#| warning: false
+m_nb_ar1 <- glmmTMB(
+  cases ~ week + sin52 + cos52 + post +
+    ar1(week_f + 0 | series),
+  family = nbinom2,
+  data = d
+)
+```
+
+The new term specifies a temporal effect for each week (`week_f`), without an additional intercept in that term (`+ 0`), within each series (`| series`). Unlike `lag_cases`, it models dependence in an unobserved temporal process rather than using the previous observed count as a predictor.
+
+::: panel-tabset
+## Model summary
+
+```{r}
+summary(m_nb_ar1)
+```
+
+## Warning message
+
+When executing the code, a warning message should have appeared, mentioning a convergence problem: *Warning in finalizeTMB(TMBStruc, obj, fit, h, data.tmb.old): **Model convergence problem; non-positive-definite Hessian matrix**. See vignette('troubleshooting').*
+
+A model may return coefficient estimates even when important problems have occurred during the fitting process. In this example, the non-positive-definite Hessian indicates a problem with the fitted model. The missing AIC and log-likelihood values provide additional evidence that something has gone wrong.
+
+We should therefore not use this model to draw epidemiological conclusions, even if its coefficient estimates appear reasonable.
+
+```{r}
+m_nb_ar1$fit$convergence
+m_nb_ar1$sdr$pdHess
+```
+
+You do not need to understand the mathematical details of these checks at this stage, but remember to examine them when fitting more complex models in the future.
+:::
+
+> *Did the model fit successfully? Could the additional negative binomial dispersion be unnecessary once temporal dependence is modelled?*
+
+### Reconsider the Poisson distribution
+
+As counterintuitive as it may sound, taking a step back to a Poisson model is a wise alternative in this situation.
+
+The extremely large dispersion parameter suggests that the negative binomial distribution is approaching a Poisson distribution. Once temporal dependence is explicitly modelled, the additional flexibility provided by the negative binomial distribution may no longer be necessary.
+
+Let us fit the same AR(1) model using a Poisson distribution and assess its performance.
+
+```{r}
+#| label: ar1-pois-fit
+m_pois_ar1 <- glmmTMB(
+  cases ~ week + sin52 + cos52 + post +
+    ar1(week_f + 0 | series),
+  family = poisson,
+  data = d
+)
+```
+
+::: panel-tabset
+## Model summary
+
+```{r}
+summary(m_pois_ar1)
+```
+
+## Warning!
+
+Again, we get a warning message, but very different in nature: *Warning in (function (start, objective, gradient = NULL, hessian = NULL, : NA/NaN function evaluation.*
+
+Not all warnings have the same implications. In this example, the optimizer convergence code and the Hessian check are reassuring. Unlike the previous negative binomial model, we also obtain finite likelihood-based statistics and apparently reasonable parameter estimates.
+
+```{r}
+m_pois_ar1$fit$convergence
+m_pois_ar1$sdr$pdHess
+```
+
+We can therefore proceed with the assessment of this model. However, successful convergence does not guarantee that a model adequately represents the data: further model assessment is still necessary.
+
+## Fitted values
+
+```{r}
+#| echo: false
+ggplot(d, aes(week)) +
+  geom_point(aes(y = cases, colour = "Observed"), alpha = 0.4) +
+  geom_line(aes(y = fitted(m_pois_ar1), colour = "Fitted"), linewidth = 1.5) +
+  geom_vline(xintercept = intervention_week, linetype = 2) +
+  scale_colour_manual(values = c(Observed = "black", Fitted = "green"), name = "") +
+  scale_x_continuous(breaks = seq(0, 260, 52)) +
+  scale_y_continuous(limits = c(0, NA)) +
+  labs(x = "Week", y = "Weekly case counts", title = "Poisson + AR(1) model") +
+  tsa_theme
+```
+
+## VS NegBin without AR(1)
+
+Comparing the AIC values, the model with the latent temporal field provides a better bit to our data and improves the negative binomial model.
+
+**Why not compare it against the lagged model**? Because they are fitted to different data, as the lagged model drops the first row. AIC should only be compared between models fitted to the same observations.
+
+```{r}
+AIC(m_nb, m_pois_ar1)
+```
+
+## Overdispersion
+
+Returning to a Poisson distribution does not necessarily mean that we are ignoring overdispersion.
+
+AR(1) is another source of temporal variations, of a different nature that variation arising from a negative binomial process. If an underlying unknown temporal process is affecting our case counts, it still generates more variability than expected by the conventional Poisson.
+
+Overdispersion diagnostics cannot differentiate these process, only identify when the phenomenon is present or not
+
+```{r}
+performance::check_overdispersion(m_pois_ar1)
+```
+:::
+
+::: {.callout-note collapse="true" title="Why return to Poisson?"}
+The negative binomial distribution and the AR(1) structure address different aspects of the variability in our data:
+
+- The AR(1) structure introduces an additional source of variation through a temporal process in which consecutive weeks are correlated.
+
+- The negative binomial distribution allows observations to be more variable than expected under a conventional Poisson model.
+
+In our example, much of the extra variability observed in the initial Poisson model appears to be associated with temporal fluctuations that were not explicitly represented in the model. The negative binomial distribution was able to accommodate this variability, but not its temporal structure. Once we explicitly model these temporal fluctuations, the additional negative binomial dispersion appears to be unnecessary.
+
+Returning to a Poisson distribution is therefore a reasonable modelling decision in this particular example. However, this is not a general rule. Real surveillance data may exhibit both temporal dependence and additional overdispersion, and a model combining a negative binomial distribution with an AR(1) structure may be entirely appropriate
+:::
+
+### Interpret the temporal dependence
+
+```{r}
+#| label: ar1-rho
+VarCorr(m_pois_ar1)
+```
+
+Find the AR(1) correlation (rho) in the output: approximately 0.88, indicating strong positive temporal dependence in the underlying process.
+
+This means that unexplained deviations from the expected number of cases tend to persist over consecutive weeks, i.e., if the effect is positive in one week, it is likely to remain positive in subsequent weeks, weakening over time. **The correlation parameter describes persistence, not correlation between observed weekly counts.**
+
+The standard deviation describes the magnitude of the fluctuation on the model's log scale.
+
+### Revisit residual autocorrelation
+
+Let's stop and check again how we controlled the observed temporal autocorrelation by explicitly modelling a temporal latent structure:
+
+```{r}
+#| label: ar1-acf-compare
+#| fig-width: 9
+#| fig-height: 7
+models <- list(
+  Poisson = m_pois,
+  NB = m_nb,
+  `NB + lag` = m_lag,
+  `Poisson + AR1` = m_pois_ar1
+)
+
+par(mfrow = c(2, 2))
+for (model in names(models)) {
+  acf(residuals(models[[model]], type = "pearson"),
+      lag.max = 20, main = model)
+}
+par(mfrow = c(1, 1))
+```
+
+*How has the overall pattern changed? Is the original persistent positive autocorrelation still apparent?*
+
+::: {.callout-important title="Interpreting residuals after AR(1)"}
+Compare the overall autocorrelation pattern across the models.
+
+We observe strong positive autocorrelation across several consecutive lags in the Poisson, NB and lagged model. After including the AR(1) structure, this patterns disapears.
+
+You may, however, notice some negative autocorrelation at short lags. This can occur in models with temporal effects, as these are estimated using the observations themselves. Residual diagnostics for models with correlated random effects are not as straightforward as those for conventional regression models. The usual ACF confidence bands should therefore not be interpreted as a formal pass-or-fail test in this situation.
+
+For this practical, focus on whether the original persistent temporal pattern has been substantially reduced, but it does not guarantee that all temporal dependence has been adequately modelled. Persistent or newly emerging complex patterns would require further investigation.
+:::
+
+## Task 4 – Assess the epidemiological implications
+
+First, we have focused on developing a model that adequately captures the main characteristics of our time series, including temporal dependence for the first time. Yet, the goal of the analysis is not model fit, but rather we are interested in answering epidemiological questions that can inform public health decisions.
+
+In this example, we have two main parameters of interest: the coefficient for `week`, which describes the underlying temporal trend, and the coefficient for `post`, which describes the change associated with the intervention.
+
+Let's examine how our modelling decisions influence both the estimated magnitude of these effects and their uncertainty.
+
+```{r}
+#| label: ar1-effects
+results <- imap_dfr(models, ~
+                      tidy(
+                        .x,
+                        effects = "fixed",
+                        component = "cond",
+                        conf.int = TRUE
+                      ) %>%
+                      filter(term %in% c("week", "post")) %>%
+                      mutate(model = .y)
+)
+```
+
+## Trend
+
+The coefficient for `week` describes the underlying temporal trend on a weekly scale. However, changes over a single week may be small and difficult to communicate in epidemiological terms. We can express this trend as an Annual Percentage Change (APC), which represents the percentage change in expected weekly case counts over a period of 52 weeks attributable to the underlying temporal trend.
+
+```{r}
+results_trend <- results %>%
+  filter(term == "week") %>%
+  transmute(
+    model,
+    APC = 100 * (exp(52 * estimate) - 1),
+    lower = 100 * (exp(52 * conf.low) - 1),
+    upper = 100 * (exp(52 * conf.high) - 1)
+  )
+
+results_trend %>%
+  mutate(model = factor(model, levels = rev(names(models)))) %>%
+  ggplot(aes(x = APC, y = model)) +
+  geom_vline(
+    xintercept = 0,
+    linetype = 2,
+    colour = "grey50"
+  ) +
+  geom_errorbar(
+    aes(xmin = lower, xmax = upper),
+    width = 0.15,
+    orientation = "y"
+  ) +
+  geom_point(size = 3) +
+  scale_x_continuous(breaks = seq(-15, 5, by = 5)) +
+  labs(
+    x = "Annual percentage change (95% CI)",
+    y = NULL,
+    title = "Estimated underlying temporal trend"
+  ) +
+  tsa_theme
+```
+
+> *Would you reach the same conclusions about the underlying temporal trend using the four models? Consider both the estimated magnitude of the trend and its uncertainty.*
+
+::: {.callout-note collapse="true"}
+## Discuss your findings
+
+1.  **All four models suggest a decreasing underlying temporal trend**, although the estimated magnitude of this decrease differs across models.
+
+2.  **Including the previous week's case counts results in an estimate closer to zero**, with a confidence interval that includes the null value. Also, the trend's interpretation is now conditional on the number of cases reported the previous week.
+
+3.  When temporal dependence is explicitly accounted for **through the AR(1) structure the confidence interval becomes considerably wider**, and the data are compatible with both a decreasing and an increasing underlying trend
+
+Notice that the direction of the estimated trend remains the same across all four models, but our conclusions about the strength of the evidence change. Ignoring temporal dependence may lead us to overstate the evidence for an underlying temporal trend.
+
+Importantly, the absence of statistically significant evidence of a decreasing trend does not mean that there is no underlying trend.
+:::
+
+## Intervention
+
+```{r}
+results_int <- results %>%
+  filter(term == "post") %>%
+  transmute(
+    model,
+    RR = exp(estimate),
+    lower = exp(conf.low),
+    upper = exp(conf.high)
+  )
+
+results_int %>%
+  mutate(model = factor(model, levels = rev(names(models)))) %>%
+  ggplot(aes(RR, model)) +
+  geom_vline(
+    xintercept = 1, 
+    linetype = 2, 
+    colour = "grey50") +
+  geom_errorbar(
+    aes(xmin = lower, xmax = upper),
+    width = 0.15, 
+    orientation = "y") +
+  geom_point(size = 3) +
+  scale_x_log10() +
+  labs(
+    x = "Count ratio (95% CI)", 
+    y = NULL,
+    title = "Estimated intervention effect") +
+  tsa_theme
+```
+
+> *How do our modelling decisions affect the estimated magnitude and uncertainty of the intervention effect? Why might the model including lagged counts provide a different estimate?*
+
+::: {.callout-note collapse="true"}
+## Discuss your findings
+
+1.  **All four models suggest a reduction in weekly case counts associated with the introduction of the intervention**. Three of them report similar estimates around 30% reduction.
+
+2.  **The model including lagged counts suggests a smaller reduction, of approximately 16%**. Recall our discussion in Task 2: previous case counts may themselves have been affected by the intervention. By including them as explanatory variables, we may be accounting for part of the reduction that we are interested in estimating. The intervention coefficient is therefore not directly equivalent to that obtained from the other models.
+
+3.  Notice also how the confidence intervals differ across models, **increasing uncertainty around the estimated intervention effect**. Accounting for the AR(1) structure further increases this uncertainty
+
+Although all four models suggest a reduction associated with the intervention, they differ substantially in the estimated magnitude, interpretation and precision of this association. These differences are important when communicating findings and informing public health decisions.
+:::
+
+### Epidemiological implications
+
+> *Based on the results of this exercise, how would you communicate your findings to the surveillance team? What have you learned about the implications of temporal autocorrelation for epidemiological analyses?*
+
+This exercise illustrates how different modelling decisions can lead to different epidemiological conclusions when analysing the same surveillance data.
+
+1.  **Uncertainty matters.** Ignoring temporal dependence may lead to an overestimation of the precision of our estimates. When temporal dependence was accounted for, the evidence for the decreasing trend changed, increasing uncertainty around the estimated intervention effect.
+
+2.  **Model specification matters.** Different approaches to addressing temporal autocorrelation may have implications beyond model fit and residual diagnostics. Including lagged counts to account for autocorrelation changed the magnitude and interpretation of the associations of interest (trend and effect).
+
+3.  **Epidemiological conclusions matter.** Our ultimate objective is not simply to obtain a model with better fit or less residual autocorrelation, but to obtain meaningful estimates that adequately reflect the uncertainty in our data.
+
+::: callout-important
+## Based on our final Poisson + AR(1) model, we could communicate the following findings to the surveillance team:
+
+- The estimated underlying trend suggests an annual decrease of approximately 5% in expected weekly case counts. However, there is considerable uncertainty around this estimate, and the data do not provide clear statistical evidence of a decreasing trend.
+
+- After accounting for the underlying temporal trend, seasonality and temporal dependence, the introduction of the intervention was associated with an estimated 30% reduction in expected weekly case counts (95% CI: 2% to 49% reduction).
+
+Our model assumes a constant underlying temporal trend and a sustained level change following the intervention. Accounting for temporal dependence improves the statistical basis of our analysis, but does not, by itself, establish a causal relationship between the intervention and the observed reduction in cases.
+:::
+
+## Behind simulated data
+
+Unlike most analyses of surveillance data, in this exercise we know the true values of the parameters because we simulated the data explicitly for this exercise and teaching purposes.
+
+The data were generated using a **Poisson distribution**, with an **underlying annual decrease of approximately 2.6%**, a **30% reduction associated with the intervention**, and an **AR(1) temporal process with a correlation of 0.90**.
+
+Compare these values with the estimates and confidence intervals obtained from the four models:
+
+1.  The base Poisson model provides the narrowest confidence intervals, yet neither interval contains the corresponding true simulated value. Greater apparent precision does not necessarily imply more reliable estimates.
+
+2.  The NegBin model provides wider intervals, despite persistent residual autocorrelation
+
+3.  The lagged model provides a closer estimate of the underlying trend, but a smaller intervention effect, almost half of the true value (15% vs 30%). Also, these coefficients would bear a meaning different from the original simulation of data
+
+4.  The Poisson AR(1) model provides estimates very close to the simulated values, with confidence intervals containing them. It also perfectly reproduces the temporal process in terms of correlation and standard deviation.
+
+::: callout-warning
+## Simulated vs Real Worlds
+
+This example illustrates the importance of adequately representing the structure of our data when drawing epidemiological conclusions, although **a single example cannot establish that one modelling approach will always perform better than others**. In real data, true parameters are unknown, and we must therefore rely on our epidemiological knowledge, appropriate model specification and careful model assessment to support our conclusions.
+:::
+
+# Take Home Messages and Conclussions
+
+- **Overdispersion and temporal autocorrelation are different, although potentially related, characteristics of time series data.** Accounting for one does not necessarily account for the other.
+
+- **Lagged observations and AR(1) structures represent different approaches to temporal dependence.** The choice of approach may affect not only model fit, but also the interpretation of regression coefficients.
+
+- **Overdispersion may reflect omitted structure in a model.** Once temporal dependence is explicitly represented, additional negative binomial dispersion may no longer be necessary.
+
+- **Successful convergence does not guarantee an adequate model.** Use multiple sources of information, including convergence checks, model fit and residual patterns, to guide model assessment.
+
+- **Ignoring temporal dependence can lead to misleading epidemiological conclusions.** It may affect both the estimated magnitude of associations and their uncertainty.
+
+- **The ultimate objective of modelling is to obtain epidemiologically meaningful estimates that adequately reflect uncertainty and can inform public health decisions.**
