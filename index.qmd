@@ -139,4 +139,4 @@ In case you have troubles accessing Github check below
 
 ## Data
 
-To download all neccessary datasets and files for this practicals, click in [this link](https://github.com/EPIET/TimeSeriesAnalysis_2026/raw/refs/heads/main/download%20folder/_TSA_Data.zip) and then save the zip file in the data folder of your project
+To download all neccessary datasets and files for this practicals, click in [this link](https://github.com/EPIET/TimeSeriesAnalysis_2026/raw/refs/heads/main/download%20folder/_TSA_Data.rar) and then save the zip file in the data folder of your project
