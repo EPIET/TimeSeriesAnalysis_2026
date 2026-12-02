@@ -12,39 +12,39 @@ This exercises were originally designed in 2011 for the training needs of EPIET,
 
 **Revisions**:
 
-- Exercises were reviewed, updated and adapted to this web format for TSA 2026 by Tanja Charles, Sharon Kuhlmann, Soledad Colombe, Joana Gomes Dias and Javier Del Águila
+-   Exercises were reviewed, updated and adapted to this web format for TSA 2026 by Tanja Charles, Sharon Kuhlmann, Soledad Colombe, Joana Gomes Dias and Javier Del Águila
 
 Information and documents made available on ECDC web pages are public and may be reproduced and/or distributed, totally or in part, irrespective of the means and/or the formats used, for non-commercial purposes, provided that ECDC is always acknowledged as the source of the material. Such acknowledgement must be included in each copy of the material. Any reproduction for commercial purposes will require licensing or prior permission. Citations may be made from such material without prior permission, provided the source is always acknowledged. (http://ecdc.europa.eu/en/pages/legalnotice.aspx).
 
 **You are free:**
 
-- **to Share** — to copy, distribute and transmit the work
+-   **to Share** — to copy, distribute and transmit the work
 
-- **to Remix** — to adapt the work
+-   **to Remix** — to adapt the work
 
 **Under the following conditions:**
 
-- **Attribution** — You must attribute the work in the manner specified by the author or licensor (but not in any way that suggests that they endorse you or your use of the work). The best way to do this is to keep as it is the list of contributors: sources, authors and reviewers.
+-   **Attribution** — You must attribute the work in the manner specified by the author or licensor (but not in any way that suggests that they endorse you or your use of the work). The best way to do this is to keep as it is the list of contributors: sources, authors and reviewers.
 
-- **Share Alike** — If you alter, transform, or build upon this work, you may distribute the resulting work only under the same or similar license to this one. Your changes must be documented. Under that condition, you are allowed to add your name to the list of contributors.
+-   **Share Alike** — If you alter, transform, or build upon this work, you may distribute the resulting work only under the same or similar license to this one. Your changes must be documented. Under that condition, you are allowed to add your name to the list of contributors.
 
 You cannot sell this work alone, but you can use it as part of a teaching.
 
 **With the understanding that:**
 
-- **Waiver** — Any of the above conditions can be **waived** if you get permission from the copyright holder.
+-   **Waiver** — Any of the above conditions can be **waived** if you get permission from the copyright holder.
 
-- **Public Domain** — Where the work or any of its elements is in the **public domain** under applicable law, that status is in no way affected by the license.
+-   **Public Domain** — Where the work or any of its elements is in the **public domain** under applicable law, that status is in no way affected by the license.
 
-- **Other Rights** — In no way are any of the following rights affected by the license:
+-   **Other Rights** — In no way are any of the following rights affected by the license:
 
-  - Your fair dealing or **fair use** rights, or other applicable copyright exceptions and limitations;
+    -   Your fair dealing or **fair use** rights, or other applicable copyright exceptions and limitations;
 
-  - The author's **moral** rights;
+    -   The author's **moral** rights;
 
-  - Rights other persons may have either in the work itself or in how the work is used, such as **publicity** or privacy rights.
+    -   Rights other persons may have either in the work itself or in how the work is used, such as **publicity** or privacy rights.
 
-- **Notice** — For any reuse or distribution, you must make clear to others the license terms of this work by keeping together this work and the current license.
+-   **Notice** — For any reuse or distribution, you must make clear to others the license terms of this work by keeping together this work and the current license.
 
 **This licence is based on <http://creativecommons.org/licenses/by-sa/3.0/>**
 
@@ -54,17 +54,17 @@ You cannot sell this work alone, but you can use it as part of a teaching.
 
 Participants need to have R, RTools, and RStudio installed in their computer. Preferably, the installation of these applications should be done in the stated order: R \>\> RTools \>\> RStudio. If you don’t have these applications installed yet, please do so following the instructions below:
 
-- **R** should be installed in the participants’ computer. You can download it from [here](https://cran.r-project.org/), on the section “Download and Install R”. Select the adequate version to your computer’s operating system.
+-   **R** should be installed in the participants’ computer. You can download it from [here](https://cran.r-project.org/), on the section “Download and Install R”. Select the adequate version to your computer’s operating system.
 
-  - Latest version available is 4.6.2 (10^th^ Oct 2026). [*You don’t need the latest version installed.*]{.underline} However, it’s highly recommended to stay updated on at least the ‘major version’ (4.x.x) and not too many ‘minor versions’ (x.5.x) away, as packages tend to update to each of them. A warning message might show when using p_load if your R version is older than a package’s last update; however, it will work fine.
+    -   Latest version available is 4.6.2 (10^th^ Oct 2026). [*You don’t need the latest version installed.*]{.underline} However, it’s highly recommended to stay updated on at least the ‘major version’ (4.x.x) and not too many ‘minor versions’ (x.5.x) away, as packages tend to update to each of them. A warning message might show when using p_load if your R version is older than a package’s last update; however, it will work fine.
 
-  - Multiple versions of R can be installed in one’s computer. If you have more than one R version installed on your computer, please make sure that you select the latest version when running RStudio (Top Menu: Settings \> Global Options \> Left Panel \> R)
+    -   Multiple versions of R can be installed in one’s computer. If you have more than one R version installed on your computer, please make sure that you select the latest version when running RStudio (Top Menu: Settings \> Global Options \> Left Panel \> R)
 
-- **RTools at the same R version you are using** should also be installed in the participants’ computer. You can download the necessary files by clicking [here](https://cloud.r-project.org/bin/windows/Rtools/) and selecting the corresponding operating system in your computer (latest version: 4.5 as of summer 2026).
+-   **RTools at the same R version you are using** should also be installed in the participants’ computer. You can download the necessary files by clicking [here](https://cloud.r-project.org/bin/windows/Rtools/) and selecting the corresponding operating system in your computer (latest version: 4.5 as of summer 2026).
 
-  - For MacOS, RTools installation comprises the minimal installation of clang and gfortran as listed in the hyperlinked website. 
+    -   For MacOS, RTools installation comprises the minimal installation of clang and gfortran as listed in the hyperlinked website.
 
-- [**RStudio**](https://posit.co/download/rstudio-desktop/) can be used with previous versions without creating conflict with packages or R versions safely. Try to keep updated if possible.
+-   [**RStudio**](https://posit.co/download/rstudio-desktop/) can be used with previous versions without creating conflict with packages or R versions safely. Try to keep updated if possible.
 
 ## Libraries {.unnumbered}
 
@@ -113,17 +113,17 @@ devtools::install_github("goodekat/redres")
 
 **Frequent problems you may encounter during the SignalDetectionTool installation:**
 
-- Please start a new R session before the installation by going in Rstudio to Session 
+-   Please start a new R session before the installation by going in Rstudio to Session 
 
-  - [Solution]{.underline}: RStudio menu bar \> Session \> New Session
+    -   [Solution]{.underline}: RStudio menu bar \> Session \> New Session
 
-- In case you get an error message that some package with version x.x.x. is already loaded in the namespace, but a higher version is requested, you should try:
+-   In case you get an error message that some package with version x.x.x. is already loaded in the namespace, but a higher version is requested, you should try:
 
-  - Make a new R session
+    -   Make a new R session
 
-  - If 1) did not work, then manually install_packages(package_with_problem).
+    -   If 1) did not work, then manually install_packages(package_with_problem).
 
-  - Install the SignalDetectionTool again
+    -   Install the SignalDetectionTool again
 
 In case you have troubles accessing Github check below
 

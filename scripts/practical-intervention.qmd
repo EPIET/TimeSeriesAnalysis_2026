@@ -52,22 +52,26 @@ High coverage was rapidly achieved for the first cohort of children offered rota
 
 You have been given a dataset for notified Rotavirus infections in England and Wales from week 23/2009 up to week 42/2018 (`rotavirus.csv`).
 
-Assess the impact of the introduction of the vaccination scheme in England and Wales for the whole population. Has the vaccine introduction had an effect on trend or periodicity patterns? Has the vaccine introduction affected the timing of the yearly outbreaks?
+Assess the impact of the introduction of the vaccination scheme in England and Wales for the whole population.
+
+*Has the vaccine introduction had an effect on trend or periodicity patterns?*
+
+*Has the vaccine introduction affected the timing of the yearly outbreaks?*
 
 ## Help for Task 1 {#solution-1 .unnumbered}
 
-Open the **rotavirus** dataset, which is a line list of all notified rotavirus infections in the UK between June 2009 and December 2014. Prepare your data and test if the introduction of the vaccine has had an impact on the notified number of cases of rotavirus infections in the UK. Has the trend changed? Has the periodicity changed?
-
-Prepare the **rotavirus.csv** for time-series analysis. You need to manipulate the dataset before being able to use it for time series analysis.
+**Step 1** : Open the **rotavirus** dataset, which is a line list of all notified rotavirus infections in the UK between June 2009 and December 2014.
 
 ```{r, task-1-import-dataset}
 rota <- import(here("data", "rotavirus.csv")) 
 view(rota)
 ```
 
+**Step 2** : Prepare the **rotavirus.csv** for time-series analysis. You need to manipulate the dataset before being able to use it for time series analysis.
+
 As the data in `rota` shows above, this dataset is structured in a "wide" format. You can see two variables representing dates, and all other variables containing case counts are organised horizontally. Alternatively, we can store the same information by converting the first dataset to a "long" format, where one variable contains the different age group categories of cases (`cases_cat`), and another displays the corresponding case counts (`n`) for each age group and year-week.
 
-In order to use ggplot2, remember that the data should be organised in a long format.
+In order to use ggplot2 later on, remember that the data should be organised in a long format.
 
 The function `as_tsibble()` is what indicates to R that the data is a time series. **index** represents the time variable and **key** represents any categorical variable that splits the data into several time series (eg: location, age group...).
 
@@ -105,7 +109,7 @@ rota_lg <- rota_lg %>%
  
 ```
 
-Plot the total number of cases by age group against time. Note that .
+**Step 3** :Plot the total number of cases by age group against time.
 
 ```{r, task-1-rota-plot-tidy}
 ggplot(data = rota_lg) +
@@ -127,11 +131,9 @@ ggplot(data = rota_lg) +
 # You can also make all y-axes the same by using scales = "fixed"
 ```
 
-We want to see whether the number of cases changed after the introduction of the vaccine.
+**Step 4** : We want to see whether the number of cases changed after the introduction of the vaccine. For that, we need to state in the dataset when the vaccine was available by adding one new `vaccine` variable to the `rota_ts` time series. It will be 0 for weeks before week 27 2013, and 1 thereafter.
 
-For that, first we need to state in the dataset when the vaccine was available. Firstly, we are adding one new `vaccine` variable to the `rota_ts` time series. It will be 0 for weeks before week 27 2013, and 1 thereafter.
-
-We have also created sine and cosine variables so that we can model annual seasonality as before.
+We also create sine and cosine variables so that we can model annual seasonality as seen in the plot above.
 
 ```{r, task-1-rota-vacc-interv}
 
@@ -158,18 +160,9 @@ rota_ts <- rota_ts %>%
   filter(cases_cat == "Total cases")
 ```
 
-Run first a separate model for the time before and after the introduction of the vaccine in England and Wales for all population. Can you detect any change in trend?
+**Step 5** : Run first two separate models for the time before and after the introduction of the vaccine for all population. Can you detect any change in trend?
 
-Note in the code that we are building further on the `tbl_regression` function, adding options.
-
-What we saw before:
-
--   exponentiate = T to exponentiate coefficients
--   style_number() to specify the number of digits in the estimates.
--   `add_glance_table()` to add key parameters at the bottom of the table.
--   `table_merge()` to take several tables built with `tbl_regression` and put them in one big table.
-
-What we are adding now: - `style_pvalue` to format the pvalue (here with max 3 digits) - `modify_caption` to add a table title
+*Pre-vaccine*
 
 ```{r, task-1-rota-vacc-interv-modelp}
 rotamodel_prevacc_p <- glm(n ~ index,
@@ -177,8 +170,7 @@ rotamodel_prevacc_p <- glm(n ~ index,
     family = "poisson"
 ) 
 
-#If the `summary` command is used for a `glm` Poisson model, the log rate ratios are reported by 
-#default. They need to be exponentiated 
+#If the `summary` command is used for a `glm` Poisson model, the log rate ratios are reported by default. They need to be exponentiated 
 
 summary_rotamodel_prevacc_p <- rotamodel_prevacc_p %>% 
   gtsummary::tbl_regression(
@@ -190,15 +182,25 @@ summary_rotamodel_prevacc_p <- rotamodel_prevacc_p %>%
   gtsummary::modify_caption("Rotavirus model pre-vaccination - Poisson")
   
 summary_rotamodel_prevacc_p
+
+#---- Note on this `tbl_regression` function -------#
+
+#   exponentiate = T to exponentiate coefficients
+#   style_number() to specify the number of digits in the estimates.
+#   `add_glance_table()` to add key parameters at the bottom of the table.
+#   `table_merge()` to take several tables built with `tbl_regression` and put them in one big table.
+# `style_pvalue` to format the pvalue (here with max 3 digits) 
+# `modify_caption` to add a table title
+#---------------------------------------------------#
 ```
 
-**Is a Poisson model the best option?**
+**Step 6** : Let's pause and think! **Is a Poisson model the best option?**
 
 Before we have a look at the period post-vaccination, is a Poisson model really the best model to use here? We need to check whether our data exhibit **overdispersion**.
 
 Overdispersion occurs when the mean of the data is not equal to its variance, violating the fundamental assumption of the Poisson distribution. If this happens, the model underestimates the standard error of the coefficients, biasing results towards narrower confidence intervals and artifically lower p-values.
 
-Let's check for overdispersion. We can calculate an overdispersion parameter from a model as the ratio of the deviance and the residuals degrees of freedom. Also, proper statistical test are available, for example using the `AER` library and the `dispersiontest` function
+We can calculate an overdispersion parameter from a model as the ratio of the deviance and the residuals degrees of freedom. Also, proper statistical test are available, for example using the `AER` library and the `dispersiontest` function.
 
 ```{r, task-1-rota-vacc-interv-model_nb}
 # Quick check for overdispersion: if check > 1 then use negative binomial
@@ -212,7 +214,7 @@ check
 AER::dispersiontest(rotamodel_prevacc_p, trafo = NULL, alternative = c("greater"))
 ```
 
-The overdispersion parameter is fairly greater that 1, and the overdispersion test is significant, so we can safely conclude that a negative binomial model is more appropiate. Let's compute it with the `glm.nb` function, and compare with the previous one
+The overdispersion parameter is fairly greater that 1, and the overdispersion test is significant, so we can safely conclude that a negative binomial model is more appropiate. Let's compute it with the `glm.nb` function, and compare with the previous model.
 
 ```{r}
 #so best to use a negative binomial here
@@ -245,7 +247,7 @@ The AIC comparison proves how the negative binomial model outperforms the Poisso
 
 Let's use negative binomial models for the rest of the practical.
 
-**Now let's look at the period post-introduction of the vaccine.**
+*Post-vaccine*
 
 We will fit a model for the post-vaccination period and compare it with the pre-vaccination period
 
@@ -275,7 +277,7 @@ comparison_pre_post
 
 We can see a difference in trends, but the two models cannot be directly compared.
 
-Now we want to run one single model for both periods (before/after the introduction of the vaccine)
+**Step 7** : Now we want to run one single model for both periods (before/after the introduction of the vaccine)
 
 ```{r, task-1-rota-vacc-interv-modeltrend}
 rotamodel_trend <- glm.nb(n ~ index + vaccine,
@@ -303,9 +305,9 @@ rota_ts <- rota_ts %>%
    
 
 ggplot(data = rota_ts) +
-  geom_point(mapping = aes(x = year_week, y = n), alpha = 0.3) +
+  geom_point(mapping = aes(x = year_week, y = n), alpha = 0.1) +
   geom_line(mapping = aes(x = year_week, y = fitted_trend), 
-            alpha = 0.7, colour = "green") +
+            alpha = 0.7, colour = "mediumpurple4") +
   scale_y_continuous(limits = c(0, NA)) +
   scale_x_yearweek(date_labels = "%Y-%W", 
                    date_breaks = "1 year") +
@@ -316,7 +318,7 @@ ggplot(data = rota_ts) +
   tsa_theme
 ```
 
-Now we want to run one single model for both periods (before/after the introduction of the vaccine), this time including seasonality.
+**Step 8** : Now we want to run one single model for both periods (before/after the introduction of the vaccine), this time including seasonality.
 
 ```{r, task-1-rota-vacc-interv-modelseason}
 rotamodel_seasonality <- glm.nb(n ~ index + sin52 + cos52 + vaccine,
@@ -342,9 +344,9 @@ rota_ts <- rota_ts %>%
  
 
 ggplot(data = rota_ts) + 
-  geom_point(mapping = aes(x = year_week, y = n), alpha = 0.3) +
+  geom_point(mapping = aes(x = year_week, y = n), alpha = 0.1) +
   geom_line(mapping = aes(x = year_week, y = fitted_seasonality), 
-            alpha = 0.7, colour = "green") +
+            alpha = 0.7, colour = "mediumpurple4") +
   scale_y_continuous(limits = c(0, NA)) +
   scale_x_yearweek(date_labels = "%Y-%W", 
                    date_breaks = "1 year") +
@@ -355,35 +357,30 @@ ggplot(data = rota_ts) +
   tsa_theme
 ```
 
-To be able to comment on any change in trend after the introduction of the vaccine, we need to either include an interaction term in the model or include a time variable that starts at the introduction of the vaccine. Let's here use an interaction term.
+**Step 9** : To be able to comment on any change in trend after the introduction of the vaccine, we need to include time since intervention in the model.
 
 ```{r, task-1-rota-vacc-interv-model4}
-rotamodel_winteraction <- glm.nb(n ~ index + vaccine + time_after * vaccine + sin52 + cos52,
+rotamodel_wtimesince <- glm.nb(n ~ index + vaccine + time_after + sin52 + cos52,
                                  data = rota_ts)
 
-summary_rotamodel_trendinteraction <- rotamodel_winteraction %>% 
+summary_rotamodel_wtimesince <- rotamodel_wtimesince %>% 
   gtsummary::tbl_regression(
     exponentiate = TRUE,
     pvalue_fun = ~style_pvalue(.x, digits = 3),
     estimate_fun = ~style_number(.x, digits = 4)) %>%
   gtsummary::add_glance_table(include = c(AIC, deviance, df.residual)) %>% 
-  gtsummary::modify_caption("Rotavirus model with seasonality, trend, vaccine and interaction between intervention and trend")
+  gtsummary::modify_caption("Rotavirus model with seasonality, trend, vaccine and time since intervention")
 
-summary_rotamodel_trendinteraction
+summary_rotamodel_wtimesince
 ```
 
-You can visualize the effect of the interaction term using `plot_model()` from the `sjPlot` library
 
-```{r, task-1-rota-vacc-interv-vizinteraction}
-sjPlot::plot_model(rotamodel_winteraction, type ="int") 
-```
-
-Have there been any changes in seasonality, too?
+**Step 10** : Have there been any changes in seasonality, too?
 
 Note how we can use brackets to introduce interaction terms for several variables.
 
 ```{r, task-1-rota-vacc-interv-model5}
-rotamodel_full <- glm.nb(n ~ index + sin52 + cos52 + vaccine + time_after*vaccine + sin52*vaccine + cos52*vaccine,
+rotamodel_full <- glm.nb(n ~ index + sin52 + cos52 + vaccine + time_after + sin52*vaccine + cos52*vaccine,
                          data = rota_ts)
 
 
@@ -397,6 +394,7 @@ summary_rotamodel_full <- rotamodel_full %>%
 
 summary_rotamodel_full
 
+#to explore the effect of the interaction term
 sjPlot::plot_model(rotamodel_full, type ="int")
 ```
 
@@ -408,35 +406,37 @@ rota_ts <- rota_ts %>%
 
 
 ggplot(data = rota_ts) +
-  geom_point(mapping = aes(x = year_week, y = n), alpha = 0.3) +
+  geom_point(mapping = aes(x = year_week, y = n), alpha = 0.1) +
   geom_line(mapping = aes(x = year_week, y = fitted_full), 
-            alpha = 0.7, colour = "green") +
+            alpha = 0.7, colour = "mediumpurple4") +
   scale_y_continuous(limits = c(0, NA)) +
   scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "1 year") +
   labs(x = "Year",
        y = "Weekly case counts",
-       title = "Rotavirus cases: model with trend, seasonality, intervention \n and interaction terms"
+       title = "Rotavirus cases: model with trend, seasonality, intervention, \n time since intervention and interaction terms"
   ) +
   tsa_theme
 ```
 
-We can now compare all models next to each other:
+**Step 11** : We can now compare all models next to each other:
 
 ```{r, task-1-rota-vacc-interv-comparisonall}
 comparison_all <- gtsummary::tbl_merge(
     tbls = list(summary_rotamodel_seasonality,
-                summary_rotamodel_trendinteraction,  
+                summary_rotamodel_wtimesince,  
                 summary_rotamodel_full),
-    tab_spanner = c("Model without interaction terms", 
-                    "Interaction with trend only", 
+    tab_spanner = c("Model with change in level only", 
+                    "Model with change in level and slope, no seasonality", 
                     "Full model")
   )
 
 comparison_all
 ```
 
-What about age? Can you see a difference in impact of vaccination depending on age category?
-
 ## Task 2 (Optional) {#task-2 .unnumbered}
 
-Discuss with colleagues how you can determine the number of cases prevented as a result of the introduction of the vaccine (Hint: refer to Practical 7!).
+What about age? Can you see a difference in impact of vaccination depending on age category?
+
+## Task 3 (Optional) {#task-3 .unnumbered}
+
+Discuss with colleagues how you can determine the number of cases prevented as a result of the introduction of the vaccine (Hint: go back to the forecasting practical!).
