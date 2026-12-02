@@ -1,5 +1,6 @@
 # Practical Session: Forecasting {.unnumbered}
 
+
 ```{r, knitr-global-chunk, cache=FALSE}
 rm(list=ls())
 
@@ -14,7 +15,8 @@ pacman::p_load(
   tsibble,
   TSA,
   tidyverse,
-  ciTools
+  ciTools,
+  MASS
 )
 
 # Create tsa_theme from previous exercise to be used in ggplot.
@@ -34,73 +36,89 @@ tsa_theme <- theme_bw() +
 
 ## Expected learning outcomes {#learn .unnumbered}
 
-By the end of this session, participants should be able to: - understand the use of forecasting in public health surveillance data - forecast the expected number of cases of a disease into the future
+By the end of this session, participants should be able to: 
+- understand the use of forecasting in public health surveillance data 
+- forecast the expected number of cases of a disease into the future
+
+
 
 ## Task 1 {#task-1 .unnumbered}
 
-January 2020: Your boss received a phone call from the Ministry of Health. She is part of a committee that is responsible for setting the alert levels for mortality in Spain for the next year 2020. Before doing so, she gives you the task to forecast the total expected number of deaths for 2020 based on the historical data up to and including 2019.
 
-Start by reading the data and re-running the last acceptable model.
+*January 2020: Your boss received a phone call from the Ministry of Health. She is part of a committee that is responsible for setting the alert levels for mortality in Spain for the next year 2020. The first task is to forecast the total expected number of deaths for 2020 based on the historical data up to and including 2019.*
+
+
+Start by reading the data and re-running the model with trend, 52-week periodicity and 26-week periodicity (no 78-week periodicity and no autocorrelation).
 
 ```{r, task-1-read-data, cache=FALSE}
 
 load(here("data", "mort_res.Rdata"))
 
+
 # Model with trend and seasonality
-mort_trendsin2cos2 <- glm(cases ~ index + sin52 + cos52 + sin26 + cos26,
-                           family = "poisson",
+mort_trendsin2cos2 <- glm.nb(cases ~ index + sin52 + cos52 + sin26 + cos26,
                            data = mort_res)
+ 
+summary(mort_trendsin2cos2)                          
+                           
 ```
 
-Plot the data to have it
+Plot the observed weekly number of deaths, and the fitted number of deaths obtained from the model.
 
-```{r, task-1-explore}
+```{r, task-1-plot-obs-fit}
 ggplot(data = mort_res) +
     geom_line(
-        mapping = aes(x = date_index, y = cases),
-        colour = "black",
+        mapping = aes(x = date_index, y = cases, colour = "black"),
         alpha = 1.2
     ) +
     geom_line(
         mapping = aes(x = date_index, 
-                      y = mort_trendsin2cos2$fitted),
-        colour = "red",
+                      y = mort_trendsin2cos2$fitted,
+                      colour = "red"),
         alpha = 1.4
     ) +
-    scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "13 weeks") +
-    labs(x = "Year Week", y = "Weekly cases",
-        title = "Regression model: trend, sin52, cos52, sin26, cos26 terms") +
+    scale_y_continuous(limits = c(0, NA)) +
+    scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "26 weeks") +
+    labs(x = "Year Week", y = "Weekly number deaths",
+        title = "Regression model: trend, sin52, cos52, sin26, cos26") +
+    scale_color_identity(name = '',
+                       breaks = c('black', 'red'),
+                       labels = c("Observed", "Fitted"),
+                       guide = 'legend') +
     tsa_theme + 
     theme(axis.text.x = element_text(angle = 30, hjust = 1)) 
+
 ```
 
-The dataset has records up to 2019-W52, and you would like to project the data (forecast) into 2020.
+*a) Calculate the forecasted number of deaths with 95% prediction intervals for each week of 2020, assuming the same NegBin regression model as before, but without autocorrelation or 78-week periodicity..*
 
-First, create a new time series object for 2020. Note that 2020 has 53 weeks.
+The observed dataset has records up to 2019-W52, and you need to project the data (forecast) into 2020.
 
-```{r, task-1-dataset}
+First, create a new time series object for 2020; note that 2020 has 53 weeks.
+
+The R function for doing prediction needs a data.frame with the same variables as the data frame that was used to fit the model, that is, the same columns as mort_res. The column "cases", however, will not be used in the prediction, it is only a place holder, and therefore it can have any value (here we put zero).
+
+
+
+```{r, task-1-pred-2020-new-data}
 pred.df <-
     tibble(
         year=2020,
-        week  = 1:53,  # add 53 weeks
-        index = 521:(521+53-1), # continues the numeration of the dataset up to 2019 w52
+        week  = 1:53,  # note that 2020 has 53 weeks
+        index = 521:(521+53-1), # continues the numeration from 2019 w52 to, and including, 2020 w53
         date_index = make_yearweek(year = year, week = week),
-        cases = 0,
         sin52 = sin(2 * pi * week / 52),
         cos52 = cos(2 * pi * week / 52),
         sin26 = sin(2 * pi * week / 26),
         cos26 = cos(2 * pi * week / 26),
-        pop = 47318050)              # Spanish pop in 2020 (1st Jan)
- 
+        cases = 0)
 
 view(pred.df)
 ```
 
-*Calculate the expected values and 95% prediction intervals for each week of 2020 assuming the same Poisson regression model as before.*
 
-Predict and plot the expected number of deaths per week for 2020 with prediction intervals:
+Predict and plot the expected number of deaths per week for 2020 with prediction intervals. For this, apply mort_trendsin2cos2 to new data and predict cases with prediction intervals using bootstrapping.
 
-Apply mort_trendsin2cos2 to new data and predict cases with C.I. using bootstrapping.
 
 Bootstrapping is a statistical method where you draw random samples from your data, and analyze each of this samples.
 
@@ -108,7 +126,7 @@ https://en.wikipedia.org/wiki/Bootstrapping\_(statistics)
 
 nSims indicates how many random draws should be carried out; more is better, but be aware that it also takes more time. Usually 500 to 1000 is enough.
 
-Set a random seed with set.seed() with any number you choose. Here, use the same number as 12589 to get the same exact results as shown.
+When using functions that need random numbers (such as bootstrap), it is good practice to set a random seed. This is done with set.seed(x), where x is any number you choose. Setting a seed will guarantee that you obtain the same exact results every time you run the code with the same random seed.  Here, use the same number as 12589; if you use this number, you will obtain the same results as shown below. 
 
 ```{r, task-1-prediction-interval}
 set.seed(12589) 
@@ -119,38 +137,40 @@ pred.mort <- ciTools::add_pi(pred.df,
                                 yhatName="pred_cases",
                                 response=TRUE,
                                 type="boot",
-                                nSims=1000)
+                                nSims=500)
 head(pred.mort, 5)
+
 ```
 
-Plot the forecasted values for the weekly deaths in 2020, and include the predictive intervals.
+*b) Plot the forecasted values for the weekly deaths in 2020, and include the 95% predictive intervals.*
 
 ```{r, task-1-prediction-interval-plot-tidy}
 ggplot(data = pred.mort) +
     geom_line(
         mapping = aes(x = date_index, y = pred_cases),
         colour = "red",
+        linewidth=1,
         alpha = 0.7
     ) +
     geom_ribbon(
         mapping = aes(x = date_index, ymin = lPI, ymax = uPI),
         fill = "red",
-        alpha = 0.1
+        alpha = 0.3
     ) +
     scale_y_continuous(limits = c(0, NA)) +
     scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "4 weeks") +
     labs(x = "Year Week", 
          y = "Predicted weekly deaths",
-        title = "Regression model: prediction trend, sin52, cos52, sin26, cos26 terms") +
+        title = "Regression model: trend, sin52, cos52, sin26, cos26") +
     tsa_theme + 
     theme(axis.text.x = element_text(angle = 30, hjust = 1)) 
     
 ```
 
-*Calculate the total number of expected deaths in 2020 in Spain, including the 95% prediction interval.*
+*c) Calculate the total number of expected deaths in 2020 in Spain with the 95% prediction interval.*
 
-```{r, task-1-prediction-interval-total-tidy}
-# Total predicted cases in 2020, with lPI and uPI
+```{r, task-1-total-2020}
+# Total predicted deaths in 2020, with prediction interval
 pred.mort %>% 
   summarise(
     pred_cases_2020 = sum(pred_cases),
@@ -160,29 +180,32 @@ pred.mort %>%
 
 ```
 
-*Interpret the values.*
+*d) Interpret the values.*
+
 
 ## Task 2 {#task-2 .unnumbered}
 
-## Task 2 {#task-2 .unnumbered}
+*Your next task is to determine if there are any excess cases in 2020 by comparing the actual number of deaths to the forecasted numbers based on the model.*
 
-*Plot the actual number of deaths and compare with the predictions from the model based on 2010-2019.*
 
-```{r, task-2-diff-obs-predict-plot-tidy}
-# load number of weekly deaths during 2020; the data.frame is mortagg_2020.
+*a) Plot the actual number of deaths in 2020 and the predictions you just made based on the model using data from 2010-2019.*
+
+```{r, task-2-plot-observed-predicted-2020}
+
+# Load number of observed weekly number of deaths in 2020; the data.frame is mort2020.
+
 load(here("data", "mort2020.Rdata"))
 
-# make sure that  mort2020 from week 1 to week 53, same as in pred.mort
 mort2020 <- mort2020 %>% arrange(week)
 
-# add actual deaths from 2020 to pred.mort
+# Attach the number of observed deaths in 2020 to pred.mort, and plot the actual and predicted number of deaths per week
+
 pred.mort <- pred.mort %>% 
   mutate(cases = mort2020$cases)
 
 ggplot(data = pred.mort) +
     geom_line(
-        mapping = aes(x = date_index, y = pred_cases),
-        colour = "red",
+        mapping = aes(x = date_index, y = pred_cases, colour = "red"),
         alpha = 0.7,
         lwd = 1.2
     ) +
@@ -192,24 +215,29 @@ ggplot(data = pred.mort) +
         alpha = 0.1
     ) +
     geom_line(
-        mapping = aes(x = date_index, y = cases),
-        colour = "black",
+        mapping = aes(x = date_index, y = cases, colour = "black"),
         alpha = 0.7,
         lwd = 1.2
     ) +
     scale_y_continuous(limits = c(0, NA)) +
     scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "4 weeks") +
-    labs(x = "Year Week", y = "Predicted weekly cases") +
+    labs(x = "Year Week", 
+         y = "Predicted weekly deaths",
+         title = "Regression model: trend, sin52, cos52, sin26, cos26") +
+    scale_color_identity(name = '',
+                   breaks = c('black', 'red'),
+                   labels = c("Observed", "Fitted"),
+                   guide = 'legend') +
     tsa_theme + 
     theme(axis.text.x = element_text(angle = 30, hjust = 1)) 
     
 ```
 
-*During which periods was there an excess when comparing to the upper prediction interval*
 
-*Calculate the total excess number of deaths per week, and plot the accumulated number by week.*
 
-Excess deaths can be calculated as the difference of the actual number of fatalities per week and the predicted mean, or the predicted upper 95% PI. We use cumsum() to accumulate the number of deaths over the year.
+*b) During which periods was there an excess when comparing the fitted number of deaths to the upper prediction interval and to the mean? Calculate the total excess number of deaths per week, and plot the accumulated number by week.*
+
+Excess deaths can be calculated as the difference between the observed number of deaths per week and the predicted mean, or the upper 95% PI, or the lower 95% PI. We use cumsum() to accumulate the number of excess deaths (the differences) over the year. Here we calculate the difference to the mean and to the upper 95% PI to illustrate. 
 
 ```{r, task-2-excess-deaths-plot-tidy}
 
@@ -224,38 +252,57 @@ pred.mort <- pred.mort %>%
 
 ggplot(data = pred.mort) +
     geom_line(
-        mapping = aes(x = date_index, y = cusum_excess_mean),
-        colour = "orange",
+        mapping = aes(x = date_index, y = cusum_excess_mean, colour = 'orange'),
         alpha = 0.7,
         lwd = 2
     ) +
     geom_line(
-        mapping = aes(x = date_index, y = cusum_excess_uPI),
-        colour = "blue",
+        mapping = aes(x = date_index, y = cusum_excess_uPI, colour = 'blue'),
         alpha = 0.7,
         lwd = 2
     ) +   
-    #scale_y_continuous(limits = c(-100, NA)) +
+    geom_hline(
+        yintercept = 0,
+        colour = "black",
+        lwd = 1
+    ) +
     scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "4 weeks") +
-    labs(x = "Year", y = "Cumulative excess cases") +
-    tsa_theme
+    labs(x = "Year Week", y = "Cumulative excess cases") +
+    scale_color_identity(name = 'Excess deaths based on:',
+                           breaks = c('orange', 'blue'),
+                           labels = c("Mean", "95% uPI"),
+                           guide = 'legend')+
+    tsa_theme + 
+    theme(axis.text.x = element_text(angle = 30, hjust = 1)) 
+    
+
 
 ```
 
-*Interpret the plot. When did the excess number of deaths increase most? What does negative excess number of deaths mean?*
 
-## Task 3 (Optional) {#task-3 .unnumbered}
+*Interpret the plot. When did the excess number of deaths increase the most? What does negative excess number of deaths mean?*
 
-*Plot the entire series of observed data from 2010 to 2023, and the fitted number from the model based on 2010-2019.*
 
-*Visually, do you think the mortality pattern has gone back to the same pattern as in 2010-2019?*
 
-*How would you determine if the model for 2010-2019 fits well 2021-2023?*
+## Task 3 {#task-3 .unnumbered}
+
+*Your boss wants to know how the number of excess cases in 2020 looks in comparison with previous years, and what can she expect for the next four years.* 
+
+
+*a) Plot the entire series of observed data from 2010 to 2023. Then plot the fitted number of deaths with 95%CI for the period 2010-2019 based on the model for that period. Finally forecast the number of deaths with 95%PI for 2020-2023 and plot.*
+
+
+The data for observed deaths in 2010-2023 is in mort2010_2023.Rdata.
+
+First forecast the number of deaths for 2020-2023 with 95% PI. Then fit again the model to 2010-2019 and extract also the 95% CI for every week.
 
 ```{r, task-3-deaths-plot-2010-2020}
+
 # mort2010_2023
 load(here("data", "mort2010_2023.Rdata"))
 
+
+# add column with year and week
 mort2010_2023 <- mort2010_2023 %>%
                 mutate(
                 date_index = make_yearweek(year = year, week = week))
@@ -264,11 +311,8 @@ mort2010_2023 <- mort2010_2023 %>%
 num_weeks <- table(mort2010_2023$year)
 num_weeks
 
-mort_res <- mort_res %>%
-                mutate(
-                year_week = make_yearweek(year = year, week = week))
 
-
+# new data 2020-2023
 pred.df_2020_2023 <-
     tibble(
         year=c(rep(2020, each=53), rep(2021:2023, each=52)),
@@ -278,69 +322,163 @@ pred.df_2020_2023 <-
         sin52 = sin(2 * pi * week / 52),
         cos52 = cos(2 * pi * week / 52),
         sin26 = sin(2 * pi * week / 26),
-        cos26 = cos(2 * pi * week / 26)
-        )
-        
+        cos26 = cos(2 * pi * week / 26),
+        cases = 0 )
 
+
+
+# forecast 2020-2023 with 95% PI based the model mort_trendsin2cos2 
 set.seed(12589) 
 
-pred.mort_2020_2023 <- ciTools::add_ci(pred.df_2020_2023, 
+pred.mort_2020_2023 <- ciTools::add_pi(pred.df_2020_2023, 
                                 mort_trendsin2cos2,
                                 names=c("lPI", "uPI"),
                                 yhatName="pred_cases",
                                 response=TRUE,
                                 type="boot",
-                                nSims=1000)
+                                nSims=500)
 
+
+# calculate fitted values with 95% CI using the model mort_trendsin2cos2
+# Data used for fitting 2010-2019: mort_res has the same data for the years 2010-2019 in mort_2010_2013
+# (this did not work with nSims=500; probably the bootstrapping needs more simulations to come to a result - be patient).
+
+fit.mort_2010_2019 <- ciTools::add_ci(mort_res, 
+                                mort_trendsin2cos2,
+                                names=c("lCI", "uCI"),
+                                yhatName="fit_cases",
+                                response=TRUE,
+                                type="boot",
+                                nSims=1000)
+```
+
+
+Plot the observed number of deaths for 2010-2023, add the fitted with 95% CI for 2010-2019, and the forecasted values with 95% PI for 2020-2023.
+
+```{r, plot_obs_fit_pred-2010-2023}
 
 ggplot(data = mort2010_2023) +
+    # plot all observed data 2010-2023
     geom_line(
-        mapping = aes(x = date_index, y = cases),
-        colour = "black",
+        mapping = aes(x = date_index, y = cases, colour = "black"),
         alpha = 0.7
     ) +
-    geom_line(data=mort_res,
-        mapping = aes(x = date_index, y = fitted(mort_trendsin2cos2)),
-        colour = "blue",
+    # plot fitted values from the model for 2010-2019
+    geom_line(data=fit.mort_2010_2019,
+        mapping = aes(x = date_index, y = fit_cases, colour = "blue"),
         lwd=1.0,
         alpha = 0.7
     ) +
+    # plot predicted values from the model for 2020-2023
     geom_line(data=pred.mort_2020_2023,
-        mapping = aes(x = date_index, y = pred_cases),
-        colour = "red",
-        lwd=1.0,
+        mapping = aes(x = date_index, y = pred_cases, colour = "red"),
+        lwd=1,
         alpha = 0.7
     ) +
+    # plot 95%CI for 2010-2019
+    geom_ribbon(data=fit.mort_2010_2019,
+        mapping = aes(x = date_index, ymin = lCI, ymax = uCI),
+        fill = "blue",
+        alpha = 0.3
+    ) +
+    # plot 95%PI for 2020-2023
     geom_ribbon(data=pred.mort_2020_2023,
         mapping = aes(x = date_index, ymin = lPI, ymax = uPI),
         fill = "red",
-        alpha = 0.1
+        alpha = 0.3
     ) +
-    scale_y_continuous(limits = c(0, NA)) +
+    scale_y_continuous(limits = c(5000, NA)) +
     scale_x_yearweek(date_labels = "%Y-%W", date_breaks = "26 weeks") +
     labs(x = "Year Week", 
          y = "Fitted and predicted weekly deaths",
-        title = "Regression model: prediction trend, sin52, cos52, sin26, cos26 terms") +
+        title = "Observed, fitted and predicted number of deaths: model trend, sin52, cos52, sin26, cos26") +
+    scale_color_identity(name = 'Number deaths:',
+                           breaks = c('black', 'blue', 'red'),
+                           labels = c("Observed", "Fitted", "Predicted"),
+                           guide = 'legend') +
     tsa_theme + 
     theme(axis.text.x = element_text(angle = 30, hjust = 1)) 
 
 
+
 ```
+
+
+
+*b) Visually, do you think the mortality pattern after 2020 has the same pattern as in 2010-2019? How would you determine if the model for 2010-2019 fits well 2020-2023?*
+
+
+
+*c) Calculate the excess number of deaths per year from 2010 to 2023. For 2010-2019 the excess is calculated by comparing the observed and the fitted values; for 2020-2023, the excess is calculated by comparing the observed and the forecasted values.*
+
+
+```{r, excess-deaths-2010-2023}
+
+## excess deaths in the predicted years 
+
+# include the observed data in the data.frame with predicted cases;
+# to ensure that the weeks and years correspond in the data.frame with predictions (pred.mort_2020_2023) and the data.frame with observed deaths (mort2010_2023), we use merge(). 
+# all.x=TRUE means that we only keep the lines in pred.mort_2020_2023.
+
+pred.obs.mort_2020_2023 <- merge(pred.mort_2020_2023, mort2010_2023,  by="date_index", all.x=TRUE, no.dups=TRUE) # keep 2020-2023
+
+
+# calculate the weekly excess number of deaths by calculating difference between observed deaths and  predicted deaths by week
+
+pred.obs.mort_2020_2023 <- pred.obs.mort_2020_2023 %>%
+  mutate(
+    difference_mean = cases.y - pred_cases)
+    
+## sum the differences for every year
+#excess_cases_2020_2023 <- aggregate(list(Excess_deaths=pred.obs.mort_2020_2023$difference_mean),
+#                                    list(year=pred.obs.mort_2020_2023$year.x), sum)
+
+excess_cases_2020_2023 <- pred.obs.mort_2020_2023 %>%
+                            group_by(year.x) %>%
+                            summarize(Excess_deaths = sum(difference_mean))
+
+
+```    
+
+
+```{r, excess-deaths-2010-2019}
+
+### excess deaths in the years that had been observed
+
+fit.mort_2010_2019 <- fit.mort_2010_2019 %>%
+  mutate(
+    difference_mean = cases - fit_cases)
+
+## sum the differences for every year    
+#excess_cases_2010_2019 <- aggregate(list(Excess_deaths=fit.mort_2010_2019$difference_mean),
+#                                    list(year=fit.mort_2010_2019$year), sum)
+
+excess_cases_2010_2019 <- fit.mort_2010_2019 %>%
+                            group_by(year) %>%
+                            summarize(Excess_deaths = sum(difference_mean))
+
+
+
+
+
+excess_cases_2010_2019
+
+excess_cases_2020_2023
+
+
+```
+
+
+*Compare the accumulated excess number of deaths over the years, in particular the prediction for 2020 with the years before. How does the number of excess cases in 2020 look when compared to previous and future years?*
+
+
+
 
 ## Task 4 (Optional) {#task-4 .unnumbered}
 
-Compare the excess number of deaths in 2020 with those in 2018 and 2019.
 
-Carry out the same analysis for men and women. What was the total number of excess deaths for men and women?
-
-If you already have the model for each group from a previous practice, use that. If you did not do it before, you can assume the same model as here.
+*Carry out the same analysis for men and women. What was the total number of excess deaths for men and women?*
 
 If you already have the model for each group from a previous practice, use that. If you did not do it before, you can assume the same model as here.
 
-## Save (not necessary)
 
-```{r, task-save}
-
-# save(list = ls(pattern = 'mort'), file = here("data", "mort_forecast.RData"))
-#load(here("data","mort_forecast.RData"))
-```

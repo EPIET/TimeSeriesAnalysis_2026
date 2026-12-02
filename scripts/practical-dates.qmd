@@ -8,11 +8,11 @@ You have been provided with one MS Excel file (`tsa_practice.xlsx`) containing 2
 
 By the end of the session, participants should be able to:
 
--   Manage surveillance datasets with different date formats
+- Manage surveillance datasets with different date formats
 
--   Create specific time series objects using `tsibble`
+- Create specific time series objects using `tsibble`
 
--   Plot surveillance data against time
+- Plot surveillance data against time
 
 ### Source code
 
@@ -35,7 +35,7 @@ pacman::p_load(
 
 ## 1 - Visualization exercise
 
--   **Objective**: to assess visually the reported number of cases of dis1 by ISO (epidemiological) week or calendar month for all the data provided. What diseases do you think dis1 is, judging from the cases' distribution in time?
+- **Objective**: to assess visually the reported number of cases of dis1 by ISO (epidemiological) week or calendar month for all the data provided. What diseases do you think dis1 is, judging from the cases' distribution in time?
 
 ### Import and explore data
 
@@ -72,11 +72,11 @@ R has a collection of packages for handling time series data. Some of these pack
 
 According to the help description, a `tsibble` object is defined by
 
--   An `index`, as a variable with inherent ordering from past to present. Mandatory for a ts object
+- An `index`, as a variable with inherent ordering from past to present. Mandatory for a ts object
 
--   A `key`, as a set of variables that define observational units over time, i.e. region, state, age group, etc.. Optional for a ts object
+- A `key`, as a set of variables that define observational units over time, i.e. region, state, age group, etc.. Optional for a ts object
 
--   Uniquely identified observations by an index and a key (if defined).
+- Uniquely identified observations by an index and a key (if defined).
 
 To convert the original `dis1` dataset to a `tsibble` object, we use the `as_tsibble()` function and specify the `index`, i.e. the variable specifying the time unit of interest (`year` and `week` variables in our case). We are not using `key` variables for now. Variables that are not used for index or key purposes, such as the `cases` variables, are considered as measured variables.
 
@@ -144,7 +144,6 @@ For time series data visualization, there are specific packages and functions yo
 Let's now work with the Pumala data
 
 ```{r task-1-dis3-import}
-#| include: false
 dis3 <- import(here("data", "tsa_pumala.csv"))
 view(dis3)
 ```
@@ -165,7 +164,7 @@ As a complementary note, check the help for `strftime` to learn about different 
 To convert to ISO week, we can use the `ISOweek` function from the `ISOweek` package, which creates a new variable representing the ISO week. We could then also create a new variable representing the first Monday of each ISO week. Although the popular `lubridate` package has an `isoweek` function (there is also a similar function in the `surveillance` package), we use the `ISOweek` package here as it has the `ISOweek2date` function. If epidemiological weeks are required, use the `EpiWeek` package.
 
 ```{r task-1-dis3-isoweek-base}
-#| include: false
+
 dis3 <- dis3 %>%
     mutate(
         date_isowk = ISOweek(my_date),
@@ -181,7 +180,7 @@ Here we are adding `"-01"` onto the end of the ISO week variable (which is forma
 
 Have a look at the new variables that have been created. `date_isowk` is the ISO week variable, in string format, and `isodate` is the Monday of each ISO week. Note that the years 1998 and 2004 each have an ISO week 53.
 
-You have several observations in the same week since you have data from different days and one value corresponds to one case. Use the `count` function to aggregate the data.
+You have several observations in the same week since you have data from different days and one value corresponds to one case. Use the `count` function to aggregate the data and plot it as a time series:
 
 ```{r, task-1-dis3-isoweek-aggr-base}
 dis3_agg_wk <- dis3 %>%
@@ -207,7 +206,7 @@ ggplot(data = dis3_ts) +
     tsa_theme
 ```
 
-Aggregating cases by month is another possibility.
+Aggregating cases by month is another possibility (plot it, too).
 
 ```{r, task-1-dis3-month-plot-tidy}
 dis3_agg_ym <- dis3 %>%
